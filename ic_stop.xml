@@ -1,0 +1,162 @@
+package com.maitra.maitragpt.services
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.maitra.maitragpt.MaitraApplication
+import com.maitra.maitragpt.R
+import com.maitra.maitragpt.ai.AssistantIntent
+import com.maitra.maitragpt.ai.GeminiEngine
+import com.maitra.maitragpt.automation.AppLauncher
+import com.maitra.maitragpt.automation.ContactManager
+import com.maitra.maitragpt.automation.WhatsAppAutomation
+import com.maitra.maitragpt.database.ChatDao
+import com.maitra.maitragpt.database.ChatMessage
+import com.maitra.maitragpt.database.MessageRole
+import com.maitra.maitragpt.settings.SettingsManager
+import com.maitra.maitragpt.ui.MainActivity
+import com.maitra.maitragpt.voice.SpeechRecognitionManager
+import com.maitra.maitragpt.voice.TextToSpeechManager
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class MaitraForegroundService : Service() {
+
+    @Inject lateinit var speechManager: SpeechRecognitionManager
+    @Inject lateinit var ttsManager: TextToSpeechManager
+    @Inject lateinit var geminiEngine: GeminiEngine
+    @Inject lateinit var settingsManager: SettingsManager
+    @Inject lateinit var appLauncher: AppLauncher
+    @Inject lateinit var contactManager: ContactManager
+    @Inject lateinit var whatsAppAutomation: WhatsAppAutomation
+    @Inject lateinit var chatDao: ChatDao
+
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    companion object {
+        const val ACTION_START = "ACTION_START"
+        const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_WAKE = "ACTION_WAKE"
+        var isRunning = false
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_WAKE -> serviceScope.launch { activateAssistant() }
+            else -> {
+                startForeground(MaitraApplication.NOTIF_ID_FOREGROUND, buildNotification())
+                isRunning = true
+                initializeAssistant()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun initializeAssistant() {
+        serviceScope.launch {
+            val apiKey = settingsManager.geminiApiKey.first()
+            if (apiKey.isNotBlank()) geminiEngine.initialize(apiKey)
+            speechManager.setWakeWords(listOf("hey gpt", "hey maitra", "hey"))
+            speechManager.setOnWakeWordDetected { serviceScope.launch { activateAssistant() } }
+            speechManager.setOnResult { text -> serviceScope.launch { handleUserInput(text) } }
+            withContext(Dispatchers.Main) { speechManager.startListeningForWakeWord() }
+        }
+    }
+
+    private suspend fun activateAssistant() {
+        val name = settingsManager.userName.first()
+        val greeting = listOf("Haan $name?", "Bolo $name", "Ji $name, kya chahiye?").random()
+        withContext(Dispatchers.Main) {
+            ttsManager.speak(greeting) {
+                serviceScope.launch { withContext(Dispatchers.Main) { speechManager.startListeningForCommand() } }
+            }
+        }
+    }
+
+    private suspend fun handleUserInput(text: String) {
+        if (text.isBlank()) return
+        chatDao.insertMessage(ChatMessage(role = MessageRole.USER, content = text))
+        val history = chatDao.getLastNMessages(10).reversed()
+        val apiKey = settingsManager.geminiApiKey.first()
+        if (apiKey.isBlank()) {
+            withContext(Dispatchers.Main) { ttsManager.speak("Ishan, pehle Settings mein API key daalo.") }
+            return
+        }
+        geminiEngine.initialize(apiKey)
+        val response = geminiEngine.sendMessage(text, history)
+        val intent = geminiEngine.parseIntent(response)
+        if (intent != null) handleIntent(intent) else {
+            chatDao.insertMessage(ChatMessage(role = MessageRole.ASSISTANT, content = response))
+            withContext(Dispatchers.Main) { ttsManager.speak(response) }
+        }
+        withContext(Dispatchers.Main) { speechManager.startListeningForWakeWord() }
+    }
+
+    private suspend fun handleIntent(intent: AssistantIntent) {
+        val name = settingsManager.userName.first()
+        when (intent) {
+            is AssistantIntent.OpenApp -> {
+                val success = appLauncher.openApp(intent.appName)
+                val reply = if (success) "${intent.appName} khol raha hoon $name" else "$name, ${intent.appName} install nahi hai"
+                withContext(Dispatchers.Main) { ttsManager.speak(reply) }
+            }
+            is AssistantIntent.SendWhatsApp -> {
+                val success = whatsAppAutomation.sendMessage(intent.contact, intent.message)
+                val reply = if (success) "${intent.contact} ko message bhej diya $name" else "$name, contact nahi mila"
+                withContext(Dispatchers.Main) { ttsManager.speak(reply) }
+            }
+            is AssistantIntent.MakeCall -> {
+                val contact = contactManager.findContact(intent.contact)
+                if (contact != null) {
+                    withContext(Dispatchers.Main) {
+                        ttsManager.speak("${contact.name} ko call kar raha hoon $name") { contactManager.makeCall(contact.number) }
+                    }
+                } else { withContext(Dispatchers.Main) { ttsManager.speak("$name, number nahi mila") } }
+            }
+            is AssistantIntent.CloseApp -> {
+                withContext(Dispatchers.Main) { ttsManager.speak("App band kar raha hoon $name") }
+                com.maitra.maitragpt.accessibility.MaitraAccessibilityService.instance.value?.closeCurrentApp()
+            }
+            is AssistantIntent.ReadScreen -> {
+                val screenText = com.maitra.maitragpt.accessibility.MaitraAccessibilityService.screenContent.value
+                if (screenText.isNotBlank()) {
+                    val resp = geminiEngine.sendMessage("Screen pe: $screenText — briefly batao kya dikh raha hai Hinglish mein", emptyList())
+                    withContext(Dispatchers.Main) { ttsManager.speak(resp) }
+                } else { withContext(Dispatchers.Main) { ttsManager.speak("$name, screen read nahi ho paa raha") } }
+            }
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stopIntent = PendingIntent.getService(this, 1,
+            Intent(this, MaitraForegroundService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, MaitraApplication.CHANNEL_ID_ASSISTANT)
+            .setContentTitle("MaitraGPT")
+            .setContentText("Sun raha hoon... 👂")
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentIntent(openIntent)
+            .addAction(R.drawable.ic_stop, "Stop", stopIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        serviceScope.cancel()
+        speechManager.destroy()
+        ttsManager.destroy()
+        super.onDestroy()
+    }
+}

@@ -1,0 +1,22 @@
+package com.maitra.maitragpt.services
+
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+data class NotificationData(val appPackage: String, val title: String, val text: String)
+
+class MaitraNotificationListener : NotificationListenerService() {
+    companion object {
+        private val _latestNotification = MutableStateFlow<NotificationData?>(null)
+        val latestNotification: StateFlow<NotificationData?> = _latestNotification
+    }
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val extras = sbn.notification.extras
+        val title = extras.getString("android.title") ?: return
+        val text = extras.getCharSequence("android.text")?.toString() ?: ""
+        _latestNotification.value = NotificationData(sbn.packageName, title, text)
+    }
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {}
+}

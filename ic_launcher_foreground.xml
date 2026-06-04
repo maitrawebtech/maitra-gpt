@@ -1,0 +1,329 @@
+package com.maitra.maitragpt.ui.home
+
+import android.content.Intent
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import com.maitra.maitragpt.services.FloatingBubbleService
+import com.maitra.maitragpt.services.MaitraForegroundService
+import com.maitra.maitragpt.ui.components.*
+import com.maitra.maitragpt.ui.theme.*
+
+@Composable
+fun HomeScreen(
+    onNavigateToChat: () -> Unit,
+    onNavigateToSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    var isRunning by remember { mutableStateOf(MaitraForegroundService.isRunning) }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "home_anim")
+
+    // Pulse
+    val pulseScale by infiniteTransition.animateFloat(1f, 1.06f,
+        infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+
+    // Glow alpha
+    val glowAlpha by infiniteTransition.animateFloat(0.25f, 0.65f,
+        infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Reverse), label = "glow")
+
+    // Orbit
+    val orbit by infiniteTransition.animateFloat(0f, 360f,
+        infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "orbit")
+
+    // Inner ring counter-orbit
+    val orbit2 by infiniteTransition.animateFloat(360f, 0f,
+        infiniteRepeatable(tween(5000, easing = LinearEasing)), label = "orbit2")
+
+    // Status blink
+    val statusAlpha by infiniteTransition.animateFloat(0.4f, 1f,
+        infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "status")
+
+    Box(modifier = Modifier.fillMaxSize().background(DeepVoid)) {
+
+        // Background: cyber grid
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCyberGrid()
+            // Corner accent lines
+            val accent = NeonBlue.copy(alpha = 0.12f)
+            drawLine(accent, Offset(0f, 0f), Offset(200f, 0f), 2f)
+            drawLine(accent, Offset(0f, 0f), Offset(0f, 200f), 2f)
+            drawLine(accent, Offset(size.width, size.height), Offset(size.width - 200f, size.height), 2f)
+            drawLine(accent, Offset(size.width, size.height), Offset(size.width, size.height - 200f), 2f)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+
+            Spacer(Modifier.height(24.dp))
+
+            // ── Top Bar ──────────────────────────────────────
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MAITRA", fontSize = 26.sp, fontWeight = FontWeight.Black,
+                        letterSpacing = 6.sp, color = NeonBlue)
+                    Text("GPT", fontSize = 11.sp, fontWeight = FontWeight.Light,
+                        letterSpacing = 8.sp, color = NeonPurple)
+                }
+                // Running indicator chip
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (isRunning) AccentGreen.copy(0.15f) else TextMuted.copy(0.15f),
+                            RoundedCornerShape(20.dp)
+                        )
+                        .border(1.dp, if (isRunning) AccentGreen.copy(statusAlpha) else TextMuted.copy(0.3f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(6.dp).background(
+                            if (isRunning) AccentGreen.copy(statusAlpha) else TextMuted, CircleShape))
+                        Text(if (isRunning) "ACTIVE" else "OFFLINE",
+                            fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold,
+                            color = if (isRunning) AccentGreen else TextMuted)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                IconButton(onClick = onNavigateToSettings) {
+                    Icon(Icons.Filled.Settings, "Settings", tint = TextSecondary, modifier = Modifier.size(22.dp))
+                }
+            }
+
+            Spacer(Modifier.height(36.dp))
+
+            // ── AI Avatar with rings ──────────────────────────────
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(240.dp)) {
+
+                // Outer radial glow
+                Box(modifier = Modifier.size(240.dp).scale(pulseScale).background(
+                    Brush.radialGradient(listOf(NeonBlue.copy(glowAlpha * 0.3f), NeonPurple.copy(glowAlpha * 0.15f), Color.Transparent)),
+                    CircleShape))
+
+                // Outer orbit ring + dot
+                Box(modifier = Modifier.size(220.dp).graphicsLayer { rotationZ = orbit }) {
+                    Box(modifier = Modifier.size(220.dp).border(1.dp, NeonBlue.copy(0.2f), CircleShape))
+                    Box(modifier = Modifier.size(10.dp).offset(105.dp, 0.dp)
+                        .background(NeonBlue, CircleShape).align(Alignment.TopStart))
+                }
+
+                // Inner orbit ring + dot
+                Box(modifier = Modifier.size(170.dp).graphicsLayer { rotationZ = orbit2 }) {
+                    Box(modifier = Modifier.size(170.dp).border(1.dp, NeonPurple.copy(0.2f), CircleShape))
+                    Box(modifier = Modifier.size(7.dp).offset(81.dp, 0.dp)
+                        .background(NeonPurple, CircleShape).align(Alignment.TopStart))
+                }
+
+                // Main avatar circle — LOGO GOES HERE
+                Box(
+                    modifier = Modifier
+                        .size(140.dp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(NeonBlue.copy(0.18f), NeonPurple.copy(0.22f), ElectricViolet.copy(0.1f)),
+                                start = Offset.Zero, end = Offset(140f, 140f)
+                            ), CircleShape
+                        )
+                        .border(
+                            width = 2.dp,
+                            brush = Brush.linearGradient(listOf(NeonBlue, NeonPurple, NeonCyan)),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // ► REPLACE THIS ICON WITH YOUR LOGO:
+                    // Image(painterResource(R.drawable.ai_avatar),
+                    //       contentDescription = "MaitraGPT",
+                    //       modifier = Modifier.size(100.dp).clip(CircleShape))
+                    Icon(
+                        Icons.Filled.Psychology,
+                        contentDescription = "MaitraGPT Avatar",
+                        tint = NeonBlue,
+                        modifier = Modifier.size(68.dp)
+                    )
+                }
+
+                // HUD corner markers
+                Canvas(modifier = Modifier.size(200.dp)) {
+                    val c = NeonCyan.copy(alpha = 0.5f)
+                    val s = 20f
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = cx - 2f
+                    // Four corner brackets on circle
+                    drawLine(c, Offset(cx - r, cy - r * 0.2f), Offset(cx - r, cy - r + s), 2f)
+                    drawLine(c, Offset(cx - r, cy - r + s), Offset(cx - r + s, cy - r + s), 2f)
+                    drawLine(c, Offset(cx + r - s, cy - r + s), Offset(cx + r, cy - r + s), 2f)
+                    drawLine(c, Offset(cx + r, cy - r + s), Offset(cx + r, cy - r * 0.2f + s), 2f)
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // ── Greeting ──────────────────────────────────────────
+            Text("Namaste, Ishan! 🙏", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text("Kya kar sakta hoon aapke liye?",
+                fontSize = 13.sp, color = TextSecondary, letterSpacing = 0.5.sp)
+
+            Spacer(Modifier.height(32.dp))
+
+            // ── Status Card ───────────────────────────────────────
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            if (isRunning)
+                                listOf(AccentGreen.copy(0.08f), DarkCard, DarkCard)
+                            else listOf(DarkCard, DarkCard)
+                        ), RoundedCornerShape(18.dp)
+                    )
+                    .border(1.dp, if (isRunning) AccentGreen.copy(0.3f) else CardBorder, RoundedCornerShape(18.dp))
+                    .padding(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (isRunning) Icons.Filled.Hearing else Icons.Filled.HearingDisabled,
+                        null, tint = if (isRunning) AccentGreen else TextMuted,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (isRunning) "Assistant Sun Raha Hai" else "Assistant Band Hai",
+                            fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextPrimary
+                        )
+                        Text(
+                            if (isRunning) "Wake word: \"Hey GPT\" — ready!" else "Tap karo start karne ke liye",
+                            fontSize = 11.sp, color = TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = isRunning,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                androidx.core.content.ContextCompat.startForegroundService(
+                                    context, Intent(context, MaitraForegroundService::class.java))
+                                isRunning = true
+                            } else {
+                                context.startService(Intent(context, MaitraForegroundService::class.java).apply { action = MaitraForegroundService.ACTION_STOP })
+                                isRunning = false
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = DeepVoid, checkedTrackColor = AccentGreen)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // ── 4-button Grid ────────────────────────────────────
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HomeActionButton(Modifier.weight(1f), Icons.Filled.Chat, "Chat", "Baat karo", NeonBlue, onNavigateToChat)
+                HomeActionButton(Modifier.weight(1f), Icons.Filled.Mic, "Voice", "Bol do", AccentGreen) {
+                    context.startService(Intent(context, MaitraForegroundService::class.java).apply { action = MaitraForegroundService.ACTION_WAKE })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HomeActionButton(Modifier.weight(1f), Icons.Filled.BubbleChart, "Bubble", "Float mode", NeonPurple) {
+                    context.startService(Intent(context, FloatingBubbleService::class.java))
+                }
+                HomeActionButton(Modifier.weight(1f), Icons.Filled.Settings, "Settings", "Configure", NeonCyan, onNavigateToSettings)
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // ── Quick Commands ─────────────────────────────────
+            QuickCommandsCard()
+
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+fun HomeActionButton(
+    modifier: Modifier,
+    icon: ImageVector,
+    label: String,
+    sub: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .background(color.copy(0.08f), RoundedCornerShape(20.dp))
+            .border(1.dp, color.copy(0.25f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Box(
+                modifier = Modifier.size(48.dp)
+                    .background(color.copy(0.15f), CircleShape)
+                    .border(1.dp, color.copy(0.4f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary, textAlign = TextAlign.Center)
+            Text(sub, fontSize = 10.sp, color = TextSecondary, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+fun QuickCommandsCard() {
+    val commands = listOf(
+        Icons.Filled.PlayCircle to "\"Hey GPT, YouTube kholo\"",
+        Icons.Filled.Message to "\"Rahul ko WhatsApp pe hello bhejo\"",
+        Icons.Filled.Call to "\"Deepika ko call karo\"",
+        Icons.Filled.Visibility to "\"Screen pe kya dikh raha hai?\""
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(DarkCard, RoundedCornerShape(18.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
+            Box(Modifier.size(3.dp, 16.dp).background(NeonBlue, RoundedCornerShape(2.dp)))
+            Spacer(Modifier.width(10.dp))
+            Text("Quick Commands", fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                letterSpacing = 1.5.sp, color = TextSecondary)
+        }
+        commands.forEach { (icon, cmd) ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = NeonBlue.copy(0.7f), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(cmd, color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+    }
+}

@@ -1,0 +1,198 @@
+package com.maitra.maitragpt.ui.settings
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.*
+import com.maitra.maitragpt.ui.components.drawCyberGrid
+import com.maitra.maitragpt.ui.theme.*
+import androidx.hilt.navigation.compose.hiltViewModel
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsState()
+    var showKey by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize().background(DeepVoid)) {
+        Canvas(modifier = Modifier.fillMaxSize()) { drawCyberGrid() }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header
+            Box(modifier = Modifier.fillMaxWidth().background(DarkCard).statusBarsPadding().padding(horizontal = 4.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = NeonBlue)
+                    }
+                    Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextPrimary)
+                    Spacer(Modifier.weight(1f))
+                    AnimatedVisibility(state.isSaved, enter = fadeIn() + slideInHorizontally { it }, exit = fadeOut()) {
+                        Row(
+                            modifier = Modifier
+                                .background(AccentGreen.copy(0.15f), RoundedCornerShape(20.dp))
+                                .border(1.dp, AccentGreen.copy(0.4f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.Check, null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                            Text("Saved!", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // ── API Key ──────────────────────────────────────
+                SettingCard("AI Engine", Icons.Filled.Key, NeonBlue) {
+                    OutlinedTextField(
+                        value = state.apiKey,
+                        onValueChange = { viewModel.update { copy(apiKey = it) } },
+                        label = { Text("Gemini API Key", color = TextSecondary, fontSize = 12.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showKey = !showKey }) {
+                                Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null, tint = TextSecondary)
+                            }
+                        },
+                        colors = settingFieldColors(),
+                        placeholder = { Text("AIzaSy...", color = TextMuted, fontSize = 13.sp) }
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("▸ aistudio.google.com se free API key lo", color = NeonBlue, fontSize = 11.sp)
+                }
+
+                // ── Personal ──────────────────────────────────────
+                SettingCard("Personal", Icons.Filled.Person, NeonPurple) {
+                    OutlinedTextField(
+                        value = state.userName,
+                        onValueChange = { viewModel.update { copy(userName = it) } },
+                        label = { Text("Tumhara Naam", color = TextSecondary, fontSize = 12.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = settingFieldColors()
+                    )
+                }
+
+                // ── Voice ──────────────────────────────────────────
+                SettingCard("Voice Settings", Icons.Filled.RecordVoiceOver, NeonCyan) {
+                    OutlinedTextField(
+                        value = state.wakeWord,
+                        onValueChange = { viewModel.update { copy(wakeWord = it) } },
+                        label = { Text("Wake Word", color = TextSecondary, fontSize = 12.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = settingFieldColors(),
+                        placeholder = { Text("Hey GPT", color = TextMuted) }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    SliderRow("Voice Pitch", "%.1f".format(state.ttsPitch) + "x", NeonBlue) {
+                        Slider(value = state.ttsPitch, onValueChange = { viewModel.update { copy(ttsPitch = it) } },
+                            valueRange = 0.5f..2f, steps = 14, colors = SliderDefaults.colors(thumbColor = NeonBlue, activeTrackColor = NeonBlue))
+                    }
+                    SliderRow("Voice Speed", "%.1f".format(state.ttsSpeed) + "x", NeonPurple) {
+                        Slider(value = state.ttsSpeed, onValueChange = { viewModel.update { copy(ttsSpeed = it) } },
+                            valueRange = 0.5f..2f, steps = 14, colors = SliderDefaults.colors(thumbColor = NeonPurple, activeTrackColor = NeonPurple))
+                    }
+                }
+
+                // ── Personality ────────────────────────────────────
+                SettingCard("AI Personality", Icons.Filled.AutoAwesome, AccentAmber) {
+                    listOf("friendly" to "Friendly & Casual 😊", "professional" to "Professional 💼",
+                           "funny" to "Funny & Witty 😂", "serious" to "Serious & Direct 🎯").forEach { (key, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { viewModel.update { copy(personality = key) } }
+                            .background(if (state.personality == key) AccentAmber.copy(0.08f) else Color.Transparent, RoundedCornerShape(10.dp))
+                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = state.personality == key, onClick = { viewModel.update { copy(personality = key) } },
+                                colors = RadioButtonDefaults.colors(selectedColor = AccentAmber, unselectedColor = TextMuted))
+                            Text(label, color = if (state.personality == key) TextPrimary else TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                // ── Language ───────────────────────────────────────
+                SettingCard("Language", Icons.Filled.Language, AccentGreen) {
+                    listOf("hi-IN" to "Hindi / Hinglish 🇮🇳", "en-IN" to "English India 🇮🇳", "bn-IN" to "Bengali / Banglish 🇮🇳").forEach { (code, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { viewModel.update { copy(language = code) } }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = state.language == code, onClick = { viewModel.update { copy(language = code) } },
+                                colors = RadioButtonDefaults.colors(selectedColor = AccentGreen, unselectedColor = TextMuted))
+                            Text(label, color = if (state.language == code) TextPrimary else TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                // ── Save Button ────────────────────────────────────
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                        .background(Brush.horizontalGradient(listOf(NeonBlue.copy(0.25f), NeonPurple.copy(0.2f))), RoundedCornerShape(18.dp))
+                        .border(1.dp, Brush.horizontalGradient(listOf(NeonBlue, NeonPurple)), RoundedCornerShape(18.dp))
+                        .clickable { viewModel.save() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Save, null, tint = NeonBlue, modifier = Modifier.size(20.dp))
+                        Text("Settings Save Karo", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingCard(title: String, icon: ImageVector, accent: Color, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(DarkCard, RoundedCornerShape(18.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
+            .padding(18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
+            Box(Modifier.size(32.dp).background(accent.copy(0.12f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextPrimary)
+        }
+        content()
+    }
+}
+
+@Composable
+fun SliderRow(label: String, value: String, color: Color, slider: @Composable () -> Unit) {
+    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = TextSecondary, fontSize = 12.sp)
+            Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        slider()
+    }
+}
+
+@Composable
+fun settingFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = NeonBlue.copy(0.6f),
+    unfocusedBorderColor = CardBorder,
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    cursorColor = NeonBlue,
+    focusedContainerColor = DeepVoid,
+    unfocusedContainerColor = DeepVoid
+)

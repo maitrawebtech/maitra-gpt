@@ -1,0 +1,54 @@
+package com.maitra.maitragpt.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.maitra.maitragpt.settings.SettingsManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class SettingsState(
+    val apiKey: String = "",
+    val userName: String = "Ishan",
+    val wakeWord: String = "Hey GPT",
+    val language: String = "hi-IN",
+    val personality: String = "friendly",
+    val ttsPitch: Float = 0.9f,
+    val ttsSpeed: Float = 1.0f,
+    val isSaved: Boolean = false
+)
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(private val mgr: SettingsManager) : ViewModel() {
+    private val _state = MutableStateFlow(SettingsState())
+    val state: StateFlow<SettingsState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            combine(mgr.geminiApiKey, mgr.userName, mgr.wakeWord, mgr.language, mgr.personality) {
+                apiKey, userName, wakeWord, language, personality ->
+                _state.update { it.copy(apiKey = apiKey, userName = userName, wakeWord = wakeWord, language = language, personality = personality) }
+            }.collect()
+        }
+        viewModelScope.launch {
+            combine(mgr.ttsPitch, mgr.ttsSpeed) { p, s -> _state.update { it.copy(ttsPitch = p, ttsSpeed = s) } }.collect()
+        }
+    }
+
+    fun update(block: SettingsState.() -> SettingsState) = _state.update(block)
+
+    fun save() = viewModelScope.launch {
+        val s = _state.value
+        mgr.setGeminiApiKey(s.apiKey)
+        mgr.setUserName(s.userName)
+        mgr.setWakeWord(s.wakeWord)
+        mgr.setLanguage(s.language)
+        mgr.setPersonality(s.personality)
+        mgr.setTtsPitch(s.ttsPitch)
+        mgr.setTtsSpeed(s.ttsSpeed)
+        _state.update { it.copy(isSaved = true) }
+        kotlinx.coroutines.delay(2000)
+        _state.update { it.copy(isSaved = false) }
+    }
+}
